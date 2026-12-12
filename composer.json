@@ -8,7 +8,8 @@
         "ext-pdo_mysql": "*"
     },
     "require-dev": {
-        "phpunit/phpunit": "^10.0"
+        "phpunit/phpunit": "^10.0",
+        "phpstan/phpstan": "^2.0"
     },
     "autoload": {
         "psr-4": {
@@ -22,6 +23,7 @@
     },
     "scripts": {
         "db:setup": "php bin/setup-db.php",
+        "analyse": "phpstan analyse",
         "test": "phpunit --configuration phpunit.xml"
     }
 }

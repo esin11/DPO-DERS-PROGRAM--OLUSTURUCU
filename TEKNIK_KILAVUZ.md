@@ -5,64 +5,20 @@ Mühendislik ve Doğa Bilimleri Fakültesi için **kısıt tabanlı (backtrackin
 ## Proje Yapısı
 
 ```
-php_git/
-├── data/                        ← JSON veri dosyaları (kalıcı depo)
-│   ├── teachers.json
-│   ├── rooms.json
-│   ├── student_groups.json
-│   ├── courses.json
-│   ├── availability.json
-│   └── schedule_entries.json
-├── public/                      ← Web kökü
-│   ├── index.html               ← Tek sayfa arayüzü
-│   ├── router.php               ← Front controller + routing
-│   ├── .htaccess
-│   ├── css/style.css
-│   └── js/
-│       ├── api.js               ← Merkezi fetch wrapper
-│       ├── schedule.js          ← Çizelge render + generate
-│       ├── teachers.js
-│       ├── courses.js
-│       ├── rooms.js
-│       ├── groups.js
-│       ├── todo.js              ← localStorage todo + notlar
-│       └── app.js               ← Tab sistemi
-├── src/
-│   ├── Config/
-│   │   └── AppConfig.php        ← Sabitler, dataDir()
-│   ├── Entity/                  ← 6 entity (Teacher, Room, StudentGroup,
-│   │   └── ...                     Course, Availability, ScheduleEntry)
-│   ├── Repository/              ← JSON tabanlı CRUD
-│   │   ├── AbstractJsonRepository.php
-│   │   └── ...
-│   ├── DTO/
-│   │   ├── ScheduleEntryDTO.php
-│   │   └── ConflictDTO.php
-│   ├── Exception/               ← ScheduleException, ConflictException,
-│   │   └── ...                     NoSolutionException, RepositoryException
-│   ├── Service/
-│   │   ├── SchedulerService.php      ← Backtracking algoritması
-│   │   ├── ConflictCheckerService.php
-│   │   ├── ScheduleViewService.php
-│   │   ├── TeacherService.php
-│   │   └── CourseService.php
-│   └── Controller/
-│       ├── BaseController.php
-│       ├── TeacherController.php
-│       ├── CourseController.php
-│       ├── RoomController.php
-│       ├── StudentGroupController.php
-│       └── ScheduleController.php
-├── tests/
-│   ├── BaseTestCase.php
-│   ├── Service/
-│   │   ├── SchedulerServiceTest.php      ← 7 test
-│   │   └── ConflictCheckerServiceTest.php ← 8 test
-│   └── Repository/
-│       └── TeacherRepositoryTest.php     ← 7 test
-├── composer.json
-└── phpunit.xml
+public/        router.php (tek giriş noktası), index.html, css, js
+src/Controller HTTP isteği → yanıt
+src/Service    iş kuralları (backtracking, çakışma, doğrulama, oturum)
+src/Repository veri erişimi; Storage/ altında MySQL ve JSON uygulamaları
+src/Entity     veri sınıfları
+database/      schema.sql, seed.sql, cozumsuz.sql, ornek_dersler.csv
+tests/         PHPUnit testleri
 ```
+
+## Tasarım Desenleri
+
+- **Repository:** servisler SQL bilmez.
+- **Strategy:** `StorageInterface` → `PdoStorage` (uygulama) / `JsonStorage` (testler).
+- **Front Controller:** tüm istekler `router.php` üzerinden geçer; oturum, yetki ve CSRF tek yerde.
 
 ## Kurulum
 
@@ -85,34 +41,42 @@ php -S localhost:8000 -t public public/router.php
 
 Tarayıcıda: `http://localhost:8000`
 
-## Testleri Çalıştır
+## Demo Hesapları (yalnızca yerel sunum için)
+
+| Rol | E-posta | Şifre |
+|-----|---------|-------|
+| Yönetici | admin@mdb.edu.tr | Yonetici123 |
+| İzleyici | izleyici@mdb.edu.tr | Izleyici123 |
+
+Yeni kayıt olanlar izleyicidir.
+
+## Sunum Akışı
+
+1. Yönetici girişi → **Program Oluştur** → phpMyAdmin'de `v_program` görünümü.
+2. ✏️ ile dersi dolu bir saate taşımayı dene → anlık çakışma uyarısı.
+3. Hoca / grup / derslik görünümü ve **Yazdır**.
+4. Dersler → CSV içe aktar (`database/ornek_dersler.csv`); Rapor sekmesi.
+5. Çözümsüz veri: `php bin/setup-db.php --cozumsuz` → Program Oluştur → neden listesi.
+   Normale dönmek için `composer db:setup`.
+
+## Testler ve Statik Analiz
 
 ```bash
 composer test
-# veya:
-vendor/bin/phpunit
+composer analyse
 ```
 
 ## Algoritma
 
-**Backtracking (Özyinelemeli Geri İzleme):**
-1. Dersler `weekly_hours × ders sayısı` atama listesine dönüştürülür
-2. Az oda seçeneği olan dersler önce atanır (MRV sezgisel)
-3. Her atama için tüm `(gün, slot, oda)` kombinasyonları denenir
-4. 5 kısıt kontrol edilir: hoca çakışması, oda çakışması, grup çakışması, kapasite, müsaitlik
-5. Çözüm bulunamazsa `NoSolutionException` + neden listesi fırlatılır
+1. Aritmetik olarak imkânsız veri (kapasite, müsaitlik, saat) baştan raporlanır.
+2. Her dersin haftalık saati kadar atama üretilir; az derslik seçeneği olan önce yerleştirilir.
+3. Geri izleme: grubun en boş günü önce denenir; hoca, derslik, grup, kapasite ve müsaitlik denetlenir.
+4. Bir ders günde en fazla bir kez konur (haftalık en fazla 5 saat).
 
-## API Uç Noktaları
+## API
 
-| Method | Endpoint | Açıklama |
-|--------|----------|----------|
-| GET | `/api/schedule` | Haftalık grid |
-| POST | `/api/schedule/generate` | Otomatik program üret |
-| GET | `/api/schedule/conflicts` | Çakışma raporu |
-| POST | `/api/schedule/check` | Anlık çakışma kontrolü (AJAX) |
-| GET | `/api/schedule/view?by=teacher&id=1` | Filtreli görünüm |
-| PUT | `/api/schedule/entry/{id}` | Manuel düzenleme |
-| GET/POST/PUT/DELETE | `/api/teachers` | Hoca CRUD |
-| GET/POST/PUT/DELETE | `/api/courses` | Ders CRUD |
-| GET/POST/PUT/DELETE | `/api/rooms` | Derslik CRUD |
-| GET/POST/PUT/DELETE | `/api/groups` | Öğrenci grubu CRUD |
+`/api/auth/{me,login,register,logout}`, `/api/{teachers,courses,rooms,groups}` (CRUD),
+`/api/teachers/{id}/availability`, `/api/courses/import`, `/api/reports`,
+`/api/schedule` (`generate`, `conflicts`, `check`, `view`, `entry/{id}`).
+
+Okuma için giriş, değiştirme için yönetici rolü ve `X-CSRF-Token` başlığı gerekir.

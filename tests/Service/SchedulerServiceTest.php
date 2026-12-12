@@ -38,7 +38,7 @@ class SchedulerServiceTest extends BaseTestCase
             $courseRepo, $roomRepo, $availRepo, $scheduleRepo
         );
         $this->scheduler = new SchedulerService(
-            $courseRepo, $roomRepo, $availRepo, $scheduleRepo, $this->conflictChecker
+            $courseRepo, $roomRepo, $availRepo, $scheduleRepo
         );
     }
 
