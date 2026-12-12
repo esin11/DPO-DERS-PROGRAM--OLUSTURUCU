@@ -32,7 +32,7 @@ class SchedulerService
     private int $iterationCount = 0;
     private float $startTime    = 0;
 
-    /** @var ScheduleEntry[] Mevcut kısmi çözüm (backtracking sırasında) */
+    /** @var array[] Mevcut kısmi çözüm: ders, derslik, gün, saat satırları */
     private array $partial = [];
 
     public function __construct(
@@ -292,6 +292,6 @@ class SchedulerService
 
     private function teacherName(int $id): string
     {
-        return $this->teacherRepo?->findById($id)?->name ?? "Hoca #{$id}";
+        return $this->teacherRepo?->findById($id)->name ?? "Hoca #{$id}";
     }
 }
