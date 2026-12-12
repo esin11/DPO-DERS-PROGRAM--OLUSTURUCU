@@ -2,18 +2,19 @@
 declare(strict_types=1);
 namespace App\Repository;
 
+use App\Repository\Storage\StorageInterface;
 use App\Entity\ScheduleEntry;
 
-class ScheduleRepository extends AbstractJsonRepository
+class ScheduleRepository extends AbstractRepository
 {
-    public function __construct()
+    public function __construct(?StorageInterface $storage = null)
     {
-        parent::__construct('schedule_entries.json');
+        parent::__construct('schedule_entries', $storage);
     }
 
     public function findById(int $id): ?ScheduleEntry
     {
-        $row = parent::findById($id);
+        $row = $this->storage->find($id);
         return $row ? ScheduleEntry::fromArray($row) : null;
     }
 
@@ -22,42 +23,25 @@ class ScheduleRepository extends AbstractJsonRepository
     {
         return array_map(
             fn(array $row) => ScheduleEntry::fromArray($row),
-            parent::findAll()
+            $this->storage->all()
         );
     }
 
     public function save(ScheduleEntry $entry): ScheduleEntry
     {
-        $saved = parent::save($entry->toArray());
+        $saved = $this->storage->save($entry->toArray());
         return ScheduleEntry::fromArray($saved);
     }
 
-    /** Mevcut tüm programı sil, yeni versiyonu kaydet */
+    /** Verilen versiyonun programını tek işlemde yenisiyle değiştirir */
     public function replaceAll(array $entries, int $version = 1): void
     {
-        // Sadece bu versiyona ait kayıtları temizle
-        $this->data = array_filter(
-            $this->data,
-            fn(array $r) => (int)$r['schedule_version'] !== $version
+        $rows = array_map(
+            fn(ScheduleEntry $e) => ['schedule_version' => $version] + $e->toArray(),
+            $entries
         );
-
-        foreach ($entries as $entry) {
-            /** @var ScheduleEntry $entry */
-            $arr = $entry->toArray();
-            $arr['schedule_version'] = $version;
-            if (empty($arr['id'])) {
-                $arr['id'] = $this->nextId();
-            }
-            $this->data[$arr['id']] = $arr;
-        }
-        $this->persist();
+        $this->storage->replaceWhere('schedule_version', $version, $rows);
     }
-
-    public function delete(int $id): bool
-    {
-        return parent::delete($id);
-    }
-
     public function findByVersion(int $version): array
     {
         return array_values(array_filter(
@@ -84,7 +68,7 @@ class ScheduleRepository extends AbstractJsonRepository
 
     public function getLatestVersion(): int
     {
-        if (empty($this->data)) return 0;
-        return max(array_column(array_values($this->data), 'schedule_version'));
+        $versions = array_column($this->storage->all(), 'schedule_version');
+        return $versions ? (int)max($versions) : 0;
     }
 }

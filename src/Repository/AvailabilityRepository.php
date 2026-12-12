@@ -2,18 +2,19 @@
 declare(strict_types=1);
 namespace App\Repository;
 
+use App\Repository\Storage\StorageInterface;
 use App\Entity\Availability;
 
-class AvailabilityRepository extends AbstractJsonRepository
+class AvailabilityRepository extends AbstractRepository
 {
-    public function __construct()
+    public function __construct(?StorageInterface $storage = null)
     {
-        parent::__construct('availability.json');
+        parent::__construct('availability', $storage);
     }
 
     public function findById(int $id): ?Availability
     {
-        $row = parent::findById($id);
+        $row = $this->storage->find($id);
         return $row ? Availability::fromArray($row) : null;
     }
 
@@ -22,14 +23,14 @@ class AvailabilityRepository extends AbstractJsonRepository
     {
         return array_map(
             fn(array $row) => Availability::fromArray($row),
-            parent::findAll()
+            $this->storage->all()
         );
     }
 
     public function save(Availability $av): Availability
     {
         // Aynı teacher+day+slot varsa güncelle
-        foreach ($this->data as $existing) {
+        foreach ($this->storage->all() as $existing) {
             if (
                 (int)$existing['teacher_id']  === $av->teacherId &&
                 $existing['day_of_week']       === $av->dayOfWeek &&
@@ -45,15 +46,9 @@ class AvailabilityRepository extends AbstractJsonRepository
                 break;
             }
         }
-        $saved = parent::save($av->toArray());
+        $saved = $this->storage->save($av->toArray());
         return Availability::fromArray($saved);
     }
-
-    public function delete(int $id): bool
-    {
-        return parent::delete($id);
-    }
-
     /**
      * Hoca için engellenen (müsait olmayan) gün+slot çiftlerini döner.
      * @return array<string, int[]>  ['Pazartesi' => [1,2], ...]

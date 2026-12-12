@@ -2,18 +2,19 @@
 declare(strict_types=1);
 namespace App\Repository;
 
+use App\Repository\Storage\StorageInterface;
 use App\Entity\Room;
 
-class RoomRepository extends AbstractJsonRepository
+class RoomRepository extends AbstractRepository
 {
-    public function __construct()
+    public function __construct(?StorageInterface $storage = null)
     {
-        parent::__construct('rooms.json');
+        parent::__construct('rooms', $storage);
     }
 
     public function findById(int $id): ?Room
     {
-        $row = parent::findById($id);
+        $row = $this->storage->find($id);
         return $row ? Room::fromArray($row) : null;
     }
 
@@ -22,21 +23,15 @@ class RoomRepository extends AbstractJsonRepository
     {
         return array_map(
             fn(array $row) => Room::fromArray($row),
-            parent::findAll()
+            $this->storage->all()
         );
     }
 
     public function save(Room $room): Room
     {
-        $saved = parent::save($room->toArray());
+        $saved = $this->storage->save($room->toArray());
         return Room::fromArray($saved);
     }
-
-    public function delete(int $id): bool
-    {
-        return parent::delete($id);
-    }
-
     /** Minimum kapasiteye sahip odaları filtrele */
     public function findByMinCapacity(int $minCapacity): array
     {

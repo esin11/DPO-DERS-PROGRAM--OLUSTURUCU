@@ -22,13 +22,7 @@ use App\Service\TeacherService;
 require_once __DIR__ . '/../vendor/autoload.php';
 
 // ─── ENV ──────────────────────────────────────────────────────────────────────
-if (file_exists(__DIR__ . '/../.env')) {
-    foreach (file(__DIR__ . '/../.env', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $line) {
-        if (str_starts_with(trim($line), '#')) continue;
-        [$k, $v] = array_pad(explode('=', $line, 2), 2, '');
-        $_ENV[trim($k)] = trim($v);
-    }
-}
+AppConfig::loadEnv();
 
 // ─── CORS / Headers ───────────────────────────────────────────────────────────
 header('Access-Control-Allow-Origin: *');
@@ -38,11 +32,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { http_response_code(204); exit; }
 
 // ─── Hata yönetimi ────────────────────────────────────────────────────────────
 set_exception_handler(function (\Throwable $e) {
-    http_response_code(500);
+    // 23000: yabancı anahtar / benzersizlik ihlali (ör. dersi olan hocayı silmek)
+    $inUse = $e instanceof \PDOException && $e->getCode() === '23000';
+    http_response_code($inUse ? 409 : 500);
     header('Content-Type: application/json; charset=utf-8');
     echo json_encode([
         'success' => false,
-        'message' => $e->getMessage(),
+        'message' => $inUse
+            ? 'İşlem yapılamadı: bu kayıt başka kayıtlarla ilişkili ya da aynısı zaten var.'
+            : $e->getMessage(),
     ], JSON_UNESCAPED_UNICODE);
 });
 

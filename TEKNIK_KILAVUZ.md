@@ -68,7 +68,13 @@ php_git/
 
 ```bash
 composer install
+composer db:setup   # veritabanı + tablolar + örnek veri (mevcut tabloları sıfırlar)
 ```
+
+MySQL/MariaDB varsayılanı: `127.0.0.1:3306`, kullanıcı `root`, şifre boş.
+Farklı bir ayar için `.env.example` dosyasını `.env` olarak kopyalayın.
+phpMyAdmin'den elle kurmak için: `ders_programi` veritabanını açıp önce
+`database/schema.sql`, sonra `database/seed.sql` dosyasını içe aktarın.
 
 ## Çalıştırma
 

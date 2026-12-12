@@ -2,18 +2,19 @@
 declare(strict_types=1);
 namespace App\Repository;
 
+use App\Repository\Storage\StorageInterface;
 use App\Entity\Course;
 
-class CourseRepository extends AbstractJsonRepository
+class CourseRepository extends AbstractRepository
 {
-    public function __construct()
+    public function __construct(?StorageInterface $storage = null)
     {
-        parent::__construct('courses.json');
+        parent::__construct('courses', $storage);
     }
 
     public function findById(int $id): ?Course
     {
-        $row = parent::findById($id);
+        $row = $this->storage->find($id);
         return $row ? Course::fromArray($row) : null;
     }
 
@@ -22,21 +23,15 @@ class CourseRepository extends AbstractJsonRepository
     {
         return array_map(
             fn(array $row) => Course::fromArray($row),
-            parent::findAll()
+            $this->storage->all()
         );
     }
 
     public function save(Course $course): Course
     {
-        $saved = parent::save($course->toArray());
+        $saved = $this->storage->save($course->toArray());
         return Course::fromArray($saved);
     }
-
-    public function delete(int $id): bool
-    {
-        return parent::delete($id);
-    }
-
     public function findByTeacher(int $teacherId): array
     {
         return array_values(array_filter(

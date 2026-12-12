@@ -163,7 +163,7 @@ class ConflictCheckerServiceTest extends BaseTestCase
         $this->writeFixture('schedule_entries.json', [
             ['id'=>1,'course_id'=>1,'room_id'=>1,'day_of_week'=>'Pazartesi','time_slot'=>2,'schedule_version'=>1],
             ['id'=>2,'course_id'=>2,'room_id'=>1,'day_of_week'=>'Salı',    'time_slot'=>3,'schedule_version'=>1],
-            ['id'=>3,'course_id'=>3,'room_id'=>2,'day_of_week'=>'Çarşamba','time_slot'=>4,'schedule_version'=>1],
+            ['id'=>3,'course_id'=>3,'room_id'=>1,'day_of_week'=>'Çarşamba','time_slot'=>4,'schedule_version'=>1],
         ]);
 
         $conflicts = $this->checker->findAllConflicts(1);

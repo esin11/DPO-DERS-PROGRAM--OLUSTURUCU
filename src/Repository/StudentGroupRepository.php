@@ -2,18 +2,19 @@
 declare(strict_types=1);
 namespace App\Repository;
 
+use App\Repository\Storage\StorageInterface;
 use App\Entity\StudentGroup;
 
-class StudentGroupRepository extends AbstractJsonRepository
+class StudentGroupRepository extends AbstractRepository
 {
-    public function __construct()
+    public function __construct(?StorageInterface $storage = null)
     {
-        parent::__construct('student_groups.json');
+        parent::__construct('student_groups', $storage);
     }
 
     public function findById(int $id): ?StudentGroup
     {
-        $row = parent::findById($id);
+        $row = $this->storage->find($id);
         return $row ? StudentGroup::fromArray($row) : null;
     }
 
@@ -22,21 +23,15 @@ class StudentGroupRepository extends AbstractJsonRepository
     {
         return array_map(
             fn(array $row) => StudentGroup::fromArray($row),
-            parent::findAll()
+            $this->storage->all()
         );
     }
 
     public function save(StudentGroup $group): StudentGroup
     {
-        $saved = parent::save($group->toArray());
+        $saved = $this->storage->save($group->toArray());
         return StudentGroup::fromArray($saved);
     }
-
-    public function delete(int $id): bool
-    {
-        return parent::delete($id);
-    }
-
     public function findByGrade(int $grade): array
     {
         return array_values(array_filter(

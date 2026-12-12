@@ -21,6 +21,7 @@ abstract class BaseTestCase extends TestCase
         // DATA_DIR'i fixture'a yönlendir
         $_ENV['DATA_DIR'] = $this->fixtureDir;
         $_ENV['APP_ENV']  = 'testing';
+        $_ENV['STORAGE']  = 'json';
         $this->seedFixtures();
     }
 
