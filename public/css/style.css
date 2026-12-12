@@ -330,9 +330,9 @@ html, body { height: 100%; font-family: var(--font); background: var(--clr-bg); 
 .modal-close:hover { background: var(--clr-bg); }
 
 /* ── Form ──────────────────────────────────────────────────── */
-#entity-form .form-group { margin-bottom: 14px; }
-#entity-form label { display: block; font-size: .82rem; font-weight: 600; margin-bottom: 5px; color: var(--clr-muted); }
-#entity-form input, #entity-form select {
+#modal-form .form-group { margin-bottom: 14px; }
+#modal-form label { display: block; font-size: .82rem; font-weight: 600; margin-bottom: 5px; color: var(--clr-muted); }
+#modal-form input, #modal-form select {
   width: 100%;
   border: 1.5px solid var(--clr-border);
   border-radius: 9px;
@@ -342,8 +342,8 @@ html, body { height: 100%; font-family: var(--font); background: var(--clr-bg); 
   font-family: var(--font);
   transition: border-color .2s;
 }
-#entity-form input:focus, #entity-form select:focus { border-color: var(--clr-primary); }
-#entity-form .form-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px; }
+#modal-form input:focus, #modal-form select:focus { border-color: var(--clr-primary); }
+#modal-form .form-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px; }
 
 /* ── Conflict List ─────────────────────────────────────────── */
 .conflict-list { max-height: 50vh; overflow-y: auto; }
@@ -399,3 +399,42 @@ select {
   outline: none;
 }
 select:focus { border-color: var(--clr-primary); }
+
+/* ── Oturum ve yetki ──────────────────────────────────────── */
+body:not(.logged-in) #app, body.logged-in #auth { display: none; }
+body:not(.is-admin) .admin-only { display: none !important; }
+.auth-card { max-width: 380px; margin: 0 auto; }
+.auth-card .form-group { margin-bottom: 12px; }
+.auth-card label { display: block; margin-bottom: 4px; font-size: .85rem; }
+.auth-card input, .search, #course-type { padding: 9px 12px; border: 1px solid var(--clr-border); border-radius: var(--radius-btn); }
+.auth-card input { width: 100%; }
+.link-btn { background: none; border: 0; color: var(--clr-primary); cursor: pointer; margin-left: 10px; }
+.user-bar { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-bottom: 10px; }
+.tab-nav { margin-bottom: 16px; }
+.form-error { color: var(--clr-danger); white-space: pre-line; font-size: .85rem; margin: 8px 0; }
+.status-bar { white-space: pre-line; }
+.modal-box { max-height: 90vh; overflow-y: auto; max-width: 95vw; }
+.entry-edit { background: none; border: 0; cursor: pointer; }
+.avail-table { width: 100%; text-align: center; font-size: .8rem; }
+.avail-table #modal-form input, #modal-form .avail-table input { width: auto; }
+.report { margin-bottom: 16px; }
+.schedule-table { table-layout: fixed; width: 100%; }
+#print-title { font-size: .9rem; margin-bottom: 8px; }
+
+/* ── Dar ekran (375px): yatay kaydırma olmadan ───────────── */
+@media (max-width: 640px) {
+  .app-wrapper { padding: 16px 8px 32px; }
+  .schedule-table { min-width: 0; }
+  .schedule-table th, .schedule-table td { padding: 3px 1px; font-size: .6rem; overflow: hidden; overflow-wrap: anywhere; }
+  .schedule-table .time-col { width: 36px; }
+  .cell-entry { padding: 3px 2px; }
+  .entry-teacher { display: none; }
+  .data-table thead { display: none; }
+  .data-table, .data-table tbody, .data-table tr, .data-table td { display: block; width: 100%; }
+  .data-table tr { border-bottom: 2px solid var(--clr-border); padding: 6px 0; }
+  .data-table td { border: 0; padding: 3px 4px; }
+  .data-table td[data-label]::before { content: attr(data-label) ": "; font-weight: 700; }
+}
+@media print {
+  .user-bar, .status-bar, .entry-edit { display: none !important; }
+}

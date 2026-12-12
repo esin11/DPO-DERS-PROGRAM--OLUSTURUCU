@@ -14,26 +14,40 @@
 
 <div class="app-wrapper">
 
-  <!-- ════ HEADER ════ -->
   <header class="app-header">
     <h1>MÜHENDİSLİK VE DOĞA BİLİMLERİ FAKÜLTESİ</h1>
     <h2>DERS PROGRAMI OLUŞTURUCU</h2>
-    <nav class="tab-nav">
-      <button class="tab-btn active" data-tab="schedule">📅 Program</button>
-      <button class="tab-btn" data-tab="teachers">👨‍🏫 Hocalar</button>
-      <button class="tab-btn" data-tab="courses">📚 Dersler</button>
-      <button class="tab-btn" data-tab="rooms">🏫 Derslikler</button>
-      <button class="tab-btn" data-tab="groups">👥 Gruplar</button>
-    </nav>
   </header>
 
-  <!-- ════ PROGRAM SEKMESİ ════ -->
-  <section id="tab-schedule" class="tab-panel active">
+  <section id="auth" class="card auth-card">
+    <h3 id="auth-title">Giriş Yap</h3>
+    <form id="auth-form">
+      <div class="form-group hidden" id="auth-name-group"><label>Ad Soyad</label><input name="name" autocomplete="name"/></div>
+      <div class="form-group"><label>E-posta</label><input name="email" type="email" autocomplete="username" required/></div>
+      <div class="form-group"><label>Şifre</label><input name="password" type="password" autocomplete="current-password" required/></div>
+      <p class="form-error" id="auth-error"></p>
+      <button type="submit" class="btn btn-primary" id="auth-submit">Giriş Yap</button>
+      <button type="button" class="link-btn" id="auth-toggle">Hesabım yok, kayıt ol</button>
+    </form>
+  </section>
 
-    <!-- Araç Çubuğu -->
+  <main id="app">
+  <div class="user-bar"><span id="user-name"></span><button class="btn btn-sm btn-secondary" id="btn-logout">Çıkış</button></div>
+  <nav class="tab-nav">
+    <button class="tab-btn active" data-tab="schedule">📅 Program</button>
+    <button class="tab-btn" data-tab="teachers">👨‍🏫 Hocalar</button>
+    <button class="tab-btn" data-tab="courses">📚 Dersler</button>
+    <button class="tab-btn" data-tab="rooms">🏫 Derslikler</button>
+    <button class="tab-btn" data-tab="groups">👥 Gruplar</button>
+    <button class="tab-btn" data-tab="reports">📊 Rapor</button>
+  </nav>
+
+  <div id="status-bar" class="status-bar hidden" role="status"></div>
+
+  <section id="tab-schedule" class="tab-panel active">
     <div class="toolbar">
       <div class="toolbar-left">
-        <button id="btn-generate" class="btn btn-primary">⚡ Program Oluştur</button>
+        <button id="btn-generate" class="btn btn-primary admin-only">⚡ Program Oluştur</button>
         <button id="btn-conflicts" class="btn btn-warning">⚠️ Çakışma Kontrol</button>
         <button id="btn-print" class="btn btn-secondary">🖨️ Yazdır</button>
       </div>
@@ -46,29 +60,14 @@
             <option value="room">Derslik Bazlı</option>
           </select>
         </label>
-        <select id="view-filter-id" style="display:none"></select>
+        <select id="view-filter-id" class="hidden" aria-label="Seçim"></select>
       </div>
     </div>
-
-    <!-- Durum Mesajı -->
-    <div id="status-bar" class="status-bar hidden"></div>
-
-    <!-- Haftalık Çizelge (görseldeki tablo) -->
+    <h3 id="print-title"></h3>
     <div class="schedule-card">
-      <table class="schedule-table" id="schedule-table">
-        <thead>
-          <tr>
-            <th class="time-col">Saat</th>
-            <th>Pazartesi</th>
-            <th>Salı</th>
-            <th>Çarşamba</th>
-            <th>Perşembe</th>
-            <th>Cuma</th>
-          </tr>
-        </thead>
-        <tbody id="schedule-body">
-          <!-- JS ile doldurulur -->
-        </tbody>
+      <table class="schedule-table">
+        <thead><tr><th class="time-col">Saat</th><th>Pazartesi</th><th>Salı</th><th>Çarşamba</th><th>Perşembe</th><th>Cuma</th></tr></thead>
+        <tbody id="schedule-body"></tbody>
       </table>
     </div>
 
@@ -97,89 +96,54 @@
     </div>
   </section>
 
-  <!-- ════ ÇAKIŞMA MODAL ════ -->
-  <div id="conflict-modal" class="modal hidden">
-    <div class="modal-box">
-      <div class="modal-header">
-        <h3>⚠️ Çakışma Raporu</h3>
-        <button class="modal-close" id="conflict-modal-close">✕</button>
-      </div>
-      <div id="conflict-list" class="conflict-list"></div>
-    </div>
-  </div>
-
-  <!-- ════ HOCA SEKMESİ ════ -->
   <section id="tab-teachers" class="tab-panel">
     <div class="toolbar">
-      <button class="btn btn-primary" id="btn-add-teacher">+ Hoca Ekle</button>
+      <div class="toolbar-left"><button class="btn btn-primary btn-add admin-only">+ Hoca Ekle</button></div>
+      <div class="toolbar-right"><input type="search" class="search" placeholder="Ara…" aria-label="Ara"/></div>
     </div>
-    <div class="card">
-      <table class="data-table" id="teacher-table">
-        <thead><tr><th>#</th><th>Ad Soyad</th><th>E-posta</th><th>Bölüm</th><th>İşlem</th></tr></thead>
-        <tbody></tbody>
-      </table>
-    </div>
+    <div class="card"><table class="data-table"></table></div>
   </section>
-
-  <!-- ════ DERS SEKMESİ ════ -->
   <section id="tab-courses" class="tab-panel">
     <div class="toolbar">
-      <button class="btn btn-primary" id="btn-add-course">+ Ders Ekle</button>
+      <div class="toolbar-left"><button class="btn btn-primary btn-add admin-only">+ Ders Ekle</button>
+        <label class="btn btn-secondary admin-only">CSV içe aktar<input type="file" id="csv-file" accept=".csv" hidden/></label>
+        <select id="course-type" aria-label="Ders türü"><option value="">Tüm türler</option><option value="theory">Teorik</option><option value="lab">Lab</option><option value="seminar">Seminer</option></select></div>
+      <div class="toolbar-right"><input type="search" class="search" placeholder="Ara…" aria-label="Ara"/></div>
     </div>
-    <div class="card">
-      <table class="data-table" id="course-table">
-        <thead><tr><th>Kod</th><th>Ders Adı</th><th>Hoca</th><th>Grup</th><th>Saat/Hafta</th><th>Tür</th><th>İşlem</th></tr></thead>
-        <tbody></tbody>
-      </table>
-    </div>
+    <div class="card"><table class="data-table"></table></div>
   </section>
-
-  <!-- ════ DERSLİK SEKMESİ ════ -->
   <section id="tab-rooms" class="tab-panel">
     <div class="toolbar">
-      <button class="btn btn-primary" id="btn-add-room">+ Derslik Ekle</button>
+      <div class="toolbar-left"><button class="btn btn-primary btn-add admin-only">+ Derslik Ekle</button></div>
+      <div class="toolbar-right"><input type="search" class="search" placeholder="Ara…" aria-label="Ara"/></div>
     </div>
-    <div class="card">
-      <table class="data-table" id="room-table">
-        <thead><tr><th>#</th><th>Ad</th><th>Kapasite</th><th>Bina</th><th>Tür</th><th>İşlem</th></tr></thead>
-        <tbody></tbody>
-      </table>
-    </div>
+    <div class="card"><table class="data-table"></table></div>
   </section>
-
-  <!-- ════ GRUP SEKMESİ ════ -->
   <section id="tab-groups" class="tab-panel">
     <div class="toolbar">
-      <button class="btn btn-primary" id="btn-add-group">+ Grup Ekle</button>
+      <div class="toolbar-left"><button class="btn btn-primary btn-add admin-only">+ Grup Ekle</button></div>
+      <div class="toolbar-right"><input type="search" class="search" placeholder="Ara…" aria-label="Ara"/></div>
     </div>
-    <div class="card">
-      <table class="data-table" id="group-table">
-        <thead><tr><th>#</th><th>Grup Adı</th><th>Sınıf</th><th>Öğrenci Sayısı</th><th>Bölüm</th><th>İşlem</th></tr></thead>
-        <tbody></tbody>
-      </table>
-    </div>
+    <div class="card"><table class="data-table"></table></div>
   </section>
 
-  <!-- ════ GENEL FORM MODAL ════ -->
-  <div id="form-modal" class="modal hidden">
+  <section id="tab-reports" class="tab-panel"><div id="report-body"></div></section>
+  </main>
+
+  <div id="modal" class="modal hidden">
     <div class="modal-box">
-      <div class="modal-header">
-        <h3 id="form-modal-title">Form</h3>
-        <button class="modal-close" id="form-modal-close">✕</button>
-      </div>
-      <form id="entity-form" autocomplete="off"></form>
+      <div class="modal-header"><h3 id="modal-title"></h3><button type="button" class="modal-close" data-close aria-label="Kapat">✕</button></div>
+      <form id="modal-form" autocomplete="off"></form>
     </div>
   </div>
 
-</div><!-- /.app-wrapper -->
+</div>
 
 <script src="js/api.js"></script>
-<script src="js/schedule.js"></script>
-<script src="js/teachers.js"></script>
-<script src="js/courses.js"></script>
-<script src="js/rooms.js"></script>
-<script src="js/groups.js"></script>
-<script src="js/todo.js"></script>
 <script src="js/app.js"></script>
+<script src="js/schedule.js"></script>
+<script src="js/entities.js"></script>
+<script src="js/extras.js"></script>
+<script src="js/todo.js"></script>
 </body>
 </html>

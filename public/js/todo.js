@@ -15,7 +15,7 @@ function renderTodos() {
     div.className = `todo-item${todo.done ? ' done' : ''}`;
     div.innerHTML = `
       <input type="checkbox" ${todo.done ? 'checked' : ''} onchange="toggleTodo(${i})"/>
-      <span ondblclick="removeTodo(${i})" title="Çift tıkla: sil">${todo.text}</span>`;
+      <span ondblclick="removeTodo(${i})" title="Çift tıkla: sil">${esc(todo.text)}</span>`;
     (i % 2 === 0 ? col1 : col2).appendChild(div);
   });
 }
