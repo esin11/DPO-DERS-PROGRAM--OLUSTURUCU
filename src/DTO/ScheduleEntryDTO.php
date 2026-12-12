@@ -10,6 +10,8 @@ class ScheduleEntryDTO
 {
     public function __construct(
         public readonly int    $entryId,
+        public readonly int    $courseId,
+        public readonly int    $roomId,
         public readonly string $courseCode,
         public readonly string $courseName,
         public readonly string $teacherName,
@@ -25,6 +27,8 @@ class ScheduleEntryDTO
     {
         return [
             'entry_id'    => $this->entryId,
+            'course_id'   => $this->courseId,
+            'room_id'     => $this->roomId,
             'course_code' => $this->courseCode,
             'course_name' => $this->courseName,
             'teacher'     => $this->teacherName,

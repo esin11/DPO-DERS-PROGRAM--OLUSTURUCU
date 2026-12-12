@@ -2,6 +2,7 @@
 declare(strict_types=1);
 namespace App\Service;
 
+use App\Config\AppConfig;
 use App\Entity\Course;
 use App\Repository\CourseRepository;
 use App\Repository\TeacherRepository;
@@ -28,18 +29,7 @@ class CourseService
 
     public function create(array $data): Course
     {
-        $this->validate($data);
-        $course = new Course(
-            id:               0,
-            code:             trim($data['code']),
-            name:             trim($data['name']),
-            teacherId:        (int)$data['teacher_id'],
-            studentGroupId:   (int)$data['student_group_id'],
-            weeklyHours:      (int)($data['weekly_hours']       ?? 2),
-            requiredCapacity: (int)($data['required_capacity']  ?? 25),
-            courseType:       $data['course_type'] ?? 'theory',
-        );
-        return $this->courseRepo->save($course);
+        return $this->courseRepo->save($this->build(0, $data));
     }
 
     public function update(int $id, array $data): Course
@@ -47,18 +37,18 @@ class CourseService
         if (!$this->courseRepo->findById($id)) {
             throw new \InvalidArgumentException("Ders bulunamadı: #{$id}");
         }
-        $this->validate($data);
-        $course = new Course(
-            id:               $id,
-            code:             trim($data['code']),
-            name:             trim($data['name']),
-            teacherId:        (int)$data['teacher_id'],
-            studentGroupId:   (int)$data['student_group_id'],
-            weeklyHours:      (int)($data['weekly_hours']       ?? 2),
-            requiredCapacity: (int)($data['required_capacity']  ?? 25),
-            courseType:       $data['course_type'] ?? 'theory',
-        );
-        return $this->courseRepo->save($course);
+        return $this->courseRepo->save($this->build($id, $data));
+    }
+
+    /** @return Course[] ada/koda göre arama ve tür filtresi */
+    public function search(string $query, string $type): array
+    {
+        $needle = mb_strtolower($query);
+        return array_values(array_filter(
+            $this->courseRepo->findAll(),
+            fn(Course $c) => ($type === '' || $c->courseType === $type)
+                && ($needle === '' || str_contains(mb_strtolower("{$c->code} {$c->name}"), $needle))
+        ));
     }
 
     public function delete(int $id): bool
@@ -66,23 +56,30 @@ class CourseService
         return $this->courseRepo->delete($id);
     }
 
-    private function validate(array $data): void
+    private function build(int $id, array $data): Course
     {
-        if (empty($data['code'])) throw new \InvalidArgumentException('Ders kodu boş olamaz.');
-        if (empty($data['name'])) throw new \InvalidArgumentException('Ders adı boş olamaz.');
-        if (empty($data['teacher_id'])) throw new \InvalidArgumentException('Öğretmen seçiniz.');
-        if (empty($data['student_group_id'])) throw new \InvalidArgumentException('Öğrenci grubu seçiniz.');
+        $course = new Course(
+            id:               $id,
+            code:             Validator::text($data, 'code', 'Ders kodu', 20),
+            name:             Validator::text($data, 'name', 'Ders adı'),
+            teacherId:        Validator::int($data, 'teacher_id', 'Öğretmen', 1, PHP_INT_MAX),
+            studentGroupId:   Validator::int($data, 'student_group_id', 'Öğrenci grubu', 1, PHP_INT_MAX),
+            weeklyHours:      Validator::int($data, 'weekly_hours', 'Haftalık saat', 1, AppConfig::MAX_WEEKLY_HOURS),
+            requiredCapacity: Validator::int($data, 'required_capacity', 'Gerekli kapasite', 1, 1000),
+            courseType:       Validator::oneOf($data, 'course_type', 'ders türü', AppConfig::COURSE_TYPES),
+        );
 
-        $hours = (int)($data['weekly_hours'] ?? 0);
-        if ($hours < 1 || $hours > 9) {
-            throw new \InvalidArgumentException('Haftalık saat 1-9 arasında olmalı.');
+        if (!$this->teacherRepo->findById($course->teacherId)) {
+            throw new \InvalidArgumentException("Öğretmen bulunamadı: #{$course->teacherId}");
         }
-
-        if (!$this->teacherRepo->findById((int)$data['teacher_id'])) {
-            throw new \InvalidArgumentException("Öğretmen bulunamadı: #{$data['teacher_id']}");
+        if (!$this->groupRepo->findById($course->studentGroupId)) {
+            throw new \InvalidArgumentException("Grup bulunamadı: #{$course->studentGroupId}");
         }
-        if (!$this->groupRepo->findById((int)$data['student_group_id'])) {
-            throw new \InvalidArgumentException("Grup bulunamadı: #{$data['student_group_id']}");
+        foreach ($this->courseRepo->findAll() as $other) {
+            if ($other->id !== $id && strcasecmp($other->code, $course->code) === 0) {
+                throw new \InvalidArgumentException("'{$course->code}' ders kodu zaten kullanılıyor.");
+            }
         }
+        return $course;
     }
 }

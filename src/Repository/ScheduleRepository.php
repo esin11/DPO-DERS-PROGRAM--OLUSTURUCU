@@ -4,6 +4,7 @@ namespace App\Repository;
 
 use App\Repository\Storage\StorageInterface;
 use App\Entity\ScheduleEntry;
+use App\Repository\Storage\PdoStorage;
 
 class ScheduleRepository extends AbstractRepository
 {
@@ -42,6 +43,14 @@ class ScheduleRepository extends AbstractRepository
         );
         $this->storage->replaceWhere('schedule_version', $version, $rows);
     }
+    /** Verilen versiyonu kilitleyip $work'ü çalıştırır (JSON modunda doğrudan) */
+    public function withLock(int $version, callable $work): mixed
+    {
+        return $this->storage instanceof PdoStorage
+            ? $this->storage->locked('schedule_version', $version, $work)
+            : $work();
+    }
+
     public function findByVersion(int $version): array
     {
         return array_values(array_filter(

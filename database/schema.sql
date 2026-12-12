@@ -1,7 +1,15 @@
 -- DPO Ders Programı Oluşturucu - tablo yapısı (MySQL 8 / MariaDB 10.4+)
 SET NAMES utf8mb4;
 DROP VIEW IF EXISTS v_program;
-DROP TABLE IF EXISTS schedule_entries, availability, courses, rooms, student_groups, teachers;
+DROP TABLE IF EXISTS schedule_entries, availability, courses, rooms, student_groups, teachers, users;
+
+CREATE TABLE users (
+    id            INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    name          VARCHAR(100) NOT NULL,
+    email         VARCHAR(150) NOT NULL UNIQUE,
+    password_hash VARCHAR(255) NOT NULL,
+    role          ENUM('admin','viewer') NOT NULL DEFAULT 'viewer'
+) ENGINE=InnoDB;
 
 CREATE TABLE teachers (
     id         INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,

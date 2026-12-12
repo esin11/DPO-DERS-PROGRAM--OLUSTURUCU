@@ -12,7 +12,10 @@ class CourseController extends BaseController
 
     public function index(): void
     {
-        $courses = $this->service->getAll();
+        $courses = $this->service->search(
+            trim((string)($_GET['q'] ?? '')),
+            (string)($_GET['type'] ?? '')
+        );
         $this->jsonSuccess(array_map(fn($c) => $c->toArray(), $courses));
     }
 

@@ -11,6 +11,7 @@ use App\Repository\AvailabilityRepository;
 use App\Repository\CourseRepository;
 use App\Repository\RoomRepository;
 use App\Repository\ScheduleRepository;
+use App\Repository\TeacherRepository;
 
 /**
  * Kısıt tabanlı ders programı üretici — Backtracking algoritması.
@@ -39,7 +40,7 @@ class SchedulerService
         private readonly RoomRepository         $roomRepo,
         private readonly AvailabilityRepository $availRepo,
         private readonly ScheduleRepository     $scheduleRepo,
-        private readonly ConflictCheckerService $conflictChecker,
+        private readonly ?TeacherRepository     $teacherRepo = null,
     ) {}
 
     // ─────────────────────────────────────────────────────────────────
@@ -65,12 +66,19 @@ class SchedulerService
             );
         }
 
+        // Aritmetik olarak imkânsız veri için aramaya hiç girme
+        $impossible = $this->impossibilities();
+        if ($impossible) {
+            throw new NoSolutionException(reasons: $impossible);
+        }
+
         $result = $this->backtrack($assignments, 0);
 
         if ($result === null) {
-            throw new NoSolutionException(
-                reasons: $this->diagnoseFailure($assignments),
-            );
+            throw new NoSolutionException(reasons: [
+                'Arama sınırı içinde çakışmasız bir yerleşim bulunamadı. '
+                . 'Hoca müsaitliklerini ya da derslik kısıtlarını gevşetin.',
+            ]);
         }
 
         // Yeni versiyonu kaydet
@@ -125,7 +133,7 @@ class SchedulerService
         $course = $assignment['course'];
         $rooms  = $this->roomRepo->findByMinCapacity($course->requiredCapacity);
 
-        foreach (AppConfig::DAYS as $day) {
+        foreach ($this->daysByLoad($course) as $day) {
             foreach (array_keys(AppConfig::TIME_SLOTS) as $slot) {
                 // Hoca müsaitlik kısıtı
                 if (!$this->availRepo->isTeacherAvailable($course->teacherId, $day, $slot)) {
@@ -158,6 +166,19 @@ class SchedulerService
         }
 
         return null; // Bu dalda çözüm yok
+    }
+
+    /** Grubun en boş günü önce denenir; dersler haftaya dengeli yayılır */
+    private function daysByLoad(Course $course): array
+    {
+        $load = array_fill_keys(AppConfig::DAYS, 0);
+        foreach ($this->partial as $row) {
+            if ($row['group_id'] === $course->studentGroupId) {
+                $load[$row['day']]++;
+            }
+        }
+        asort($load); // eşitlikte hafta sırası korunur
+        return array_keys($load);
     }
 
     // ─────────────────────────────────────────────────────────────────
@@ -222,48 +243,55 @@ class SchedulerService
     }
 
     /**
-     * Çözüm bulunamadığında olası nedenleri analiz eder.
+     * Çözümü baştan imkânsız kılan durumları açıklar.
      * @return string[]
      */
-    private function diagnoseFailure(array $assignments): array
+    private function impossibilities(): array
     {
-        $reasons = [];
-        $courses  = $this->courseRepo->findAll();
-        $rooms    = $this->roomRepo->findAll();
+        $reasons    = [];
+        $courses    = $this->courseRepo->findAll();
         $totalSlots = count(AppConfig::DAYS) * count(AppConfig::TIME_SLOTS);
+        $teacherHours = $groupHours = [];
+        $roomHours    = 0;
 
-        // Toplam slot sayısı yeterliliği
-        $totalHours = array_sum(array_map(fn($c) => $c->weeklyHours, $courses));
-        if ($totalHours > $totalSlots) {
-            $reasons[] = "Toplam ders saati ({$totalHours}) mevcut slot sayısını ({$totalSlots}) aşıyor.";
-        }
-
-        // Oda kapasitesi
         foreach ($courses as $course) {
-            $suitable = $this->roomRepo->findByMinCapacity($course->requiredCapacity);
-            if (empty($suitable)) {
-                $reasons[] = "'{$course->name}' dersi için yeterli kapasiteli oda yok "
+            $teacherHours[$course->teacherId] = ($teacherHours[$course->teacherId] ?? 0) + $course->weeklyHours;
+            $groupHours[$course->studentGroupId] = ($groupHours[$course->studentGroupId] ?? 0) + $course->weeklyHours;
+            $roomHours += $course->weeklyHours;
+
+            if (!$this->roomRepo->findByMinCapacity($course->requiredCapacity)) {
+                $reasons[] = "'{$course->name}' dersi için yeterli kapasiteli derslik yok "
                            . "(gerekli: {$course->requiredCapacity}).";
             }
-        }
-
-        // Hoca aşırı yükü
-        $teacherHours = [];
-        foreach ($courses as $course) {
-            $teacherHours[$course->teacherId] = ($teacherHours[$course->teacherId] ?? 0)
-                                              + $course->weeklyHours;
-        }
-        foreach ($teacherHours as $tid => $hours) {
-            if ($hours > $totalSlots) {
-                $reasons[] = "Hoca #{$tid}'nin toplam ders yükü ({$hours} saat) slot sayısını aşıyor.";
+            if ($course->weeklyHours > count(AppConfig::DAYS)) {
+                $reasons[] = "'{$course->name}' haftada {$course->weeklyHours} saat istiyor; "
+                           . 'bir ders günde en fazla bir kez konabilir.';
             }
         }
 
-        if (empty($reasons)) {
-            $reasons[] = 'Kısıtlar çok sıkı: backtracking çözüm bulamadı. '
-                       . 'Müsaitlik veya oda kısıtlarını gevşetin.';
+        foreach ($teacherHours as $teacherId => $hours) {
+            $blocked = $this->availRepo->getBlockedSlots($teacherId);
+            $free    = $totalSlots - array_sum(array_map('count', $blocked));
+            if ($hours > $free) {
+                $name = $this->teacherName($teacherId);
+                $reasons[] = "{$name}: {$hours} saat dersi var ama yalnızca {$free} saat müsait.";
+            }
+        }
+        foreach ($groupHours as $groupId => $hours) {
+            if ($hours > $totalSlots) {
+                $reasons[] = "Grup #{$groupId}: {$hours} saatlik ders {$totalSlots} saate sığmaz.";
+            }
+        }
+        $capacity = $totalSlots * count($this->roomRepo->findAll());
+        if ($roomHours > $capacity) {
+            $reasons[] = "Toplam {$roomHours} ders saati, dersliklerin {$capacity} saatlik kapasitesini aşıyor.";
         }
 
         return $reasons;
+    }
+
+    private function teacherName(int $id): string
+    {
+        return $this->teacherRepo?->findById($id)?->name ?? "Hoca #{$id}";
     }
 }

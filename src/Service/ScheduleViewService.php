@@ -48,33 +48,36 @@ class ScheduleViewService
         return $grid;
     }
 
-    /** Hoca bazlı filtrelenmiş program */
+    /** @return ScheduleEntryDTO[] Hoca bazlı program */
     public function getByTeacher(int $teacherId, int $version = 1): array
     {
-        return array_filter(
-            $this->getAllDTOs($version),
-            fn(ScheduleEntryDTO $d) => $this->teacherNameMatchesId($d->teacherName, $teacherId)
-        );
+        return $this->filter($version, fn(ScheduleEntry $e) =>
+            $this->courseRepo->findById($e->courseId)?->teacherId === $teacherId);
     }
 
-    /** Grup bazlı filtrelenmiş program */
+    /** @return ScheduleEntryDTO[] Grup bazlı program */
     public function getByGroup(int $groupId, int $version = 1): array
     {
-        $group = $this->groupRepo->findById($groupId);
-        return array_values(array_filter(
-            $this->getAllDTOs($version),
-            fn(ScheduleEntryDTO $d) => $d->groupName === ($group?->name ?? '')
-        ));
+        return $this->filter($version, fn(ScheduleEntry $e) =>
+            $this->courseRepo->findById($e->courseId)?->studentGroupId === $groupId);
     }
 
-    /** Derslik bazlı filtrelenmiş program */
+    /** @return ScheduleEntryDTO[] Derslik bazlı program */
     public function getByRoom(int $roomId, int $version = 1): array
     {
-        $room = $this->roomRepo->findById($roomId);
-        return array_values(array_filter(
-            $this->getAllDTOs($version),
-            fn(ScheduleEntryDTO $d) => $d->roomName === ($room?->name ?? '')
-        ));
+        return $this->filter($version, fn(ScheduleEntry $e) => $e->roomId === $roomId);
+    }
+
+    /** @return ScheduleEntryDTO[] */
+    private function filter(int $version, callable $matches): array
+    {
+        $dtos = [];
+        foreach ($this->scheduleRepo->findByVersion($version) as $entry) {
+            if ($matches($entry) && ($dto = $this->toDTO($entry))) {
+                $dtos[] = $dto;
+            }
+        }
+        return $dtos;
     }
 
     /** @return ScheduleEntryDTO[] */
@@ -106,6 +109,8 @@ class ScheduleViewService
 
         return new ScheduleEntryDTO(
             entryId:     $entry->id,
+            courseId:    $course->id,
+            roomId:      $room->id,
             courseCode:  $course->code,
             courseName:  $course->name,
             teacherName: $teacher?->name ?? '-',
@@ -116,11 +121,5 @@ class ScheduleViewService
             timeLabel:   AppConfig::TIME_SLOTS[$entry->timeSlot] ?? '-',
             courseType:  $course->courseType,
         );
-    }
-
-    private function teacherNameMatchesId(string $name, int $teacherId): bool
-    {
-        $teacher = $this->teacherRepo->findById($teacherId);
-        return $teacher?->name === $name;
     }
 }

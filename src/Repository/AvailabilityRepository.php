@@ -49,6 +49,16 @@ class AvailabilityRepository extends AbstractRepository
         $saved = $this->storage->save($av->toArray());
         return Availability::fromArray($saved);
     }
+    /** Hocanın müsait olmadığı saatleri verilen listeyle değiştirir */
+    public function replaceForTeacher(int $teacherId, array $blocked): void
+    {
+        $rows = array_map(
+            fn(array $b) => (new Availability(0, $teacherId, $b['day'], $b['slot'], false))->toArray(),
+            $blocked
+        );
+        $this->storage->replaceWhere('teacher_id', $teacherId, $rows);
+    }
+
     /**
      * Hoca için engellenen (müsait olmayan) gün+slot çiftlerini döner.
      * @return array<string, int[]>  ['Pazartesi' => [1,2], ...]

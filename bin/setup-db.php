@@ -21,7 +21,12 @@ $pdo = Database::connect(null);
 $pdo->exec("CREATE DATABASE IF NOT EXISTS `{$name}` CHARACTER SET utf8mb4 COLLATE utf8mb4_turkish_ci");
 $pdo->exec("USE `{$name}`");
 
-foreach (['schema.sql', 'seed.sql'] as $file) {
+$files = ['schema.sql', 'seed.sql'];
+if (in_array('--cozumsuz', $argv, true)) {
+    $files[] = 'cozumsuz.sql';
+}
+
+foreach ($files as $file) {
     $sql = preg_replace('/^--.*$/m', '', file_get_contents(__DIR__ . "/../database/{$file}"));
     // Her ifade satır sonundaki ';' ile biter
     foreach (preg_split('/;\s*$/m', $sql) as $statement) {

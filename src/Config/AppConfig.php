@@ -12,6 +12,12 @@ class AppConfig
         7 => '14:00', 8 => '15:00', 9 => '16:00',
     ];
 
+    /** Bir ders günde bir kez konur; bu yüzden haftalık saat gün sayısını aşamaz */
+    public const MAX_WEEKLY_HOURS = 5;
+
+    public const ROOM_TYPES   = ['classroom', 'lab', 'auditorium'];
+    public const COURSE_TYPES = ['theory', 'lab', 'seminar'];
+
     /** Backtracking iterasyon limiti */
     public const BACKTRACK_LIMIT = 500_000;
 

@@ -2,7 +2,11 @@
 declare(strict_types=1);
 namespace App\Controller;
 
+use App\Config\AppConfig;
+use App\Entity\ScheduleEntry;
 use App\Exception\NoSolutionException;
+use App\Repository\RoomRepository;
+use App\Service\Validator;
 use App\Service\ConflictCheckerService;
 use App\Service\SchedulerService;
 use App\Service\ScheduleViewService;
@@ -17,6 +21,7 @@ class ScheduleController extends BaseController
         private readonly ConflictCheckerService $conflictChecker,
         private readonly CourseRepository       $courseRepo,
         private readonly ScheduleRepository     $scheduleRepo,
+        private readonly RoomRepository         $roomRepo,
     ) {}
 
     /** GET /api/schedule?version=N  — haftalık grid */
@@ -33,7 +38,6 @@ class ScheduleController extends BaseController
     /** POST /api/schedule/generate  — otomatik program üret */
     public function generate(): void
     {
-        if (!$this->requireMethod('POST')) return;
         try {
             $start   = microtime(true);
             $entries = $this->scheduler->generate();
@@ -65,30 +69,20 @@ class ScheduleController extends BaseController
     /** POST /api/schedule/check  — anlık çakışma kontrolü (AJAX) */
     public function check(): void
     {
-        if (!$this->requireMethod('POST')) return;
-        $body = $this->getBody();
-
-        $courseId = (int)($body['course_id'] ?? 0);
-        $roomId   = (int)($body['room_id']   ?? 0);
-        $day      = $body['day']  ?? '';
-        $slot     = (int)($body['slot']      ?? 0);
-        $version  = (int)($body['version']   ?? $this->viewService->getLatestVersion());
-
-        if (!$courseId || !$roomId || !$day || !$slot) {
-            $this->jsonError('Eksik parametre: course_id, room_id, day, slot gerekli.');
+        $body    = $this->getBody();
+        $entryId = (int)($body['entry_id'] ?? 0);
+        $entry   = $this->scheduleRepo->findById($entryId);
+        if (!$entry) {
+            $this->jsonError("Kayıt bulunamadı: #{$entryId}", 404);
             return;
         }
 
-        $course = $this->courseRepo->findById($courseId);
-        if (!$course) {
-            $this->jsonError("Ders bulunamadı: #{$courseId}", 404);
+        try {
+            $conflicts = $this->conflictsForMove($entry, $body);
+        } catch (\InvalidArgumentException $e) {
+            $this->jsonError($e->getMessage());
             return;
         }
-
-        $existing  = $this->scheduleRepo->findByVersion($version);
-        $conflicts = $this->conflictChecker->checkSingleAssignment(
-            $course, $roomId, $day, $slot, $existing
-        );
 
         $this->jsonSuccess([
             'has_conflict' => !empty($conflicts),
@@ -99,39 +93,57 @@ class ScheduleController extends BaseController
     /** PUT /api/schedule/entry/{id}  — manuel düzenleme */
     public function updateEntry(int $id): void
     {
-        if (!$this->requireMethod('PUT')) return;
-        $body    = $this->getBody();
-        $entry   = $this->scheduleRepo->findById($id);
+        $entry = $this->scheduleRepo->findById($id);
         if (!$entry) {
             $this->jsonError("Kayıt bulunamadı: #{$id}", 404);
             return;
         }
+        $body = $this->getBody();
 
-        $newDay  = $body['day']  ?? $entry->dayOfWeek;
-        $newSlot = (int)($body['slot'] ?? $entry->timeSlot);
-        $newRoom = (int)($body['room_id'] ?? $entry->roomId);
+        try {
+            // Kontrol ve kayıt aynı kilit altında: araya başka değişiklik giremez
+            $conflicts = $this->scheduleRepo->withLock($entry->scheduleVersion, function () use ($entry, $body) {
+                $conflicts = $this->conflictsForMove($entry, $body);
+                if (!$conflicts) {
+                    $entry->dayOfWeek = (string)($body['day'] ?? $entry->dayOfWeek);
+                    $entry->timeSlot  = (int)($body['slot'] ?? $entry->timeSlot);
+                    $entry->roomId    = (int)($body['room_id'] ?? $entry->roomId);
+                    $this->scheduleRepo->save($entry);
+                }
+                return $conflicts;
+            });
+        } catch (\InvalidArgumentException $e) {
+            $this->jsonError($e->getMessage());
+            return;
+        }
 
-        $course    = $this->courseRepo->findById($entry->courseId);
-        $existing  = array_filter(
-            $this->scheduleRepo->findByVersion($entry->scheduleVersion),
-            fn($e) => $e->id !== $id
-        );
-        $conflicts = $this->conflictChecker->checkSingleAssignment(
-            $course, $newRoom, $newDay, $newSlot, array_values($existing)
-        );
-
-        if (!empty($conflicts)) {
+        if ($conflicts) {
             $this->jsonError('Çakışma tespit edildi.', 409, [
                 'conflicts' => array_map(fn($c) => $c->toArray(), $conflicts),
             ]);
             return;
         }
+        $this->jsonSuccess($entry->toArray(), 'Kayıt güncellendi.');
+    }
 
-        $entry->dayOfWeek = $newDay;
-        $entry->timeSlot  = $newSlot;
-        $entry->roomId    = $newRoom;
-        $saved = $this->scheduleRepo->save($entry);
-        $this->jsonSuccess($saved->toArray(), 'Kayıt güncellendi.');
+    /** Kaydın yeni gün/saat/dersliğe taşınmasının yol açacağı çakışmalar */
+    private function conflictsForMove(ScheduleEntry $entry, array $body): array
+    {
+        $day  = Validator::oneOf(['day' => $body['day'] ?? $entry->dayOfWeek], 'day', 'gün', AppConfig::DAYS);
+        $slot = Validator::int(['slot' => $body['slot'] ?? $entry->timeSlot], 'slot', 'Saat dilimi', 1, count(AppConfig::TIME_SLOTS));
+        $room = (int)($body['room_id'] ?? $entry->roomId);
+
+        if (!$this->roomRepo->findById($room)) {
+            throw new \InvalidArgumentException("Derslik bulunamadı: #{$room}");
+        }
+        $course = $this->courseRepo->findById($entry->courseId)
+            ?? throw new \InvalidArgumentException('Kaydın dersi bulunamadı.');
+
+        $others = array_values(array_filter(
+            $this->scheduleRepo->findByVersion($entry->scheduleVersion),
+            fn(ScheduleEntry $e) => $e->id !== $entry->id
+        ));
+        return $this->conflictChecker->checkSingleAssignment($course, $room, $day, $slot, $others);
     }
 
     /** GET /api/schedule/view?by=teacher&id=1&version=1 */

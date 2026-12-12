@@ -2,16 +2,19 @@
 declare(strict_types=1);
 namespace App\Controller;
 
-use App\Entity\StudentGroup;
 use App\Repository\StudentGroupRepository;
+use App\Service\StudentGroupService;
 
 class StudentGroupController extends BaseController
 {
-    public function __construct(private readonly StudentGroupRepository $repo) {}
+    public function __construct(
+        private readonly StudentGroupRepository $repo,
+        private readonly StudentGroupService $service,
+    ) {}
 
     public function index(): void
     {
-        $this->jsonSuccess(array_map(fn($g) => $g->toArray(), $this->repo->findAll()));
+        $this->jsonSuccess(array_map(fn($x) => $x->toArray(), $this->repo->findAll()));
     }
 
     public function show(int $id): void
@@ -22,30 +25,27 @@ class StudentGroupController extends BaseController
 
     public function store(): void
     {
-        if (!$this->requireMethod('POST')) return;
-        $data = $this->getBody();
-        if (empty($data['name']))          { $this->jsonError('Grup adı boş olamaz.'); return; }
-        if (empty($data['student_count'])) { $this->jsonError('Öğrenci sayısı boş olamaz.'); return; }
-        $group = new StudentGroup(0, $data['name'], (int)($data['grade'] ?? 1),
-                                  (int)$data['student_count'], $data['department'] ?? '');
-        $this->jsonSuccess($this->repo->save($group)->toArray(), 'Grup eklendi.');
+        $this->save(0, 'Grup eklendi.');
     }
 
     public function update(int $id): void
     {
-        if (!$this->requireMethod('PUT')) return;
-        if (!$this->repo->findById($id)) { $this->jsonError("Grup bulunamadı: #{$id}", 404); return; }
-        $data  = $this->getBody();
-        $group = new StudentGroup($id, $data['name'] ?? '', (int)($data['grade'] ?? 1),
-                                  (int)($data['student_count'] ?? 25), $data['department'] ?? '');
-        $this->jsonSuccess($this->repo->save($group)->toArray(), 'Grup güncellendi.');
+        $this->save($id, 'Grup güncellendi.');
     }
 
     public function destroy(int $id): void
     {
-        if (!$this->requireMethod('DELETE')) return;
         $this->repo->delete($id)
             ? $this->jsonSuccess(message: 'Grup silindi.')
             : $this->jsonError("Grup bulunamadı: #{$id}", 404);
+    }
+
+    private function save(int $id, string $message): void
+    {
+        try {
+            $this->jsonSuccess($this->service->save($id, $this->getBody())->toArray(), $message);
+        } catch (\InvalidArgumentException $e) {
+            $this->jsonError($e->getMessage());
+        }
     }
 }

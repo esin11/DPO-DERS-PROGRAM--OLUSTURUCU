@@ -1,10 +1,6 @@
 RewriteEngine On
-RewriteBase /
 
-# Statik dosyalara doğrudan eriş (css, js, images)
-RewriteCond %{REQUEST_FILENAME} -f [OR]
-RewriteCond %{REQUEST_FILENAME} -d
-RewriteRule ^ - [L]
-
-# Tüm diğer istekleri router'a yönlendir
+# Var olan dosyalar (css, js) doğrudan verilir, kalan her şey router'a gider
+RewriteCond %{REQUEST_FILENAME} !-f
 RewriteRule ^ router.php [L]
+DirectoryIndex router.php

@@ -42,3 +42,8 @@ INSERT INTO availability (id, teacher_id, day_of_week, time_slot, is_available) 
 (6, 2, 'Pazartesi', 2, 0),
 (7, 3, 'Salı', 5, 0),
 (8, 3, 'Salı', 6, 0);
+
+-- Demo hesapları (şifreler TEKNIK_KILAVUZ.md içinde)
+INSERT INTO users (name, email, password_hash, role) VALUES
+('Yönetici', 'admin@mdb.edu.tr', '$2y$10$BGygjtxQBdNn6sqKgDQ/EOw3UxPLz4hh8C3s/1pvm2ZOtvq5QFJ2S', 'admin'),
+('İzleyici', 'izleyici@mdb.edu.tr', '$2y$10$X2.uVujp0UNPTBquqLFIMenprVQKBKxHGlOYjNW3ECT2j.AE20lnK', 'viewer');

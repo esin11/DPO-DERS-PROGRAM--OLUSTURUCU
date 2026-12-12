@@ -2,123 +2,160 @@
 declare(strict_types=1);
 
 use App\Config\AppConfig;
+use App\Config\Database;
+use App\Controller\AuthController;
+use App\Controller\AvailabilityController;
 use App\Controller\CourseController;
+use App\Controller\ImportController;
+use App\Controller\ReportController;
 use App\Controller\RoomController;
 use App\Controller\ScheduleController;
 use App\Controller\StudentGroupController;
 use App\Controller\TeacherController;
 use App\Repository\AvailabilityRepository;
 use App\Repository\CourseRepository;
+use App\Repository\ReportRepository;
 use App\Repository\RoomRepository;
 use App\Repository\ScheduleRepository;
 use App\Repository\StudentGroupRepository;
 use App\Repository\TeacherRepository;
+use App\Repository\UserRepository;
+use App\Service\AuthService;
 use App\Service\ConflictCheckerService;
+use App\Service\CourseImportService;
 use App\Service\CourseService;
+use App\Service\RoomService;
 use App\Service\ScheduleViewService;
 use App\Service\SchedulerService;
+use App\Service\StudentGroupService;
 use App\Service\TeacherService;
 
-require_once __DIR__ . '/../vendor/autoload.php';
+$path = (string)parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
 
-// ─── ENV ──────────────────────────────────────────────────────────────────────
+// PHP'nin yerleşik sunucusunda CSS/JS gibi dosyaları sunucunun kendisi versin
+if (PHP_SAPI === 'cli-server') {
+    $file = realpath(__DIR__ . $path);
+    if ($file && str_starts_with($file, __DIR__ . DIRECTORY_SEPARATOR) && is_file($file) && !str_ends_with($file, '.php')) {
+        return false;
+    }
+} else {
+    // Apache/WAMP: proje alt klasördeyse (ör. /dpo/public) o öneki at
+    $base = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'])), '/');
+    $path = substr($path, strlen($base));
+}
+$uri    = rtrim($path, '/');
+$method = $_SERVER['REQUEST_METHOD'];
+
+require_once __DIR__ . '/../vendor/autoload.php';
 AppConfig::loadEnv();
 
-// ─── CORS / Headers ───────────────────────────────────────────────────────────
-header('Access-Control-Allow-Origin: *');
-header('Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS');
-header('Access-Control-Allow-Headers: Content-Type, Accept');
-if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { http_response_code(204); exit; }
+// Ana sayfa → UI
+if ($method === 'GET' && ($uri === '' || $uri === '/index.php')) {
+    include __DIR__ . '/index.html';
+    return;
+}
 
-// ─── Hata yönetimi ────────────────────────────────────────────────────────────
-set_exception_handler(function (\Throwable $e) {
-    // 23000: yabancı anahtar / benzersizlik ihlali (ör. dersi olan hocayı silmek)
-    $inUse = $e instanceof \PDOException && $e->getCode() === '23000';
-    http_response_code($inUse ? 409 : 500);
+function fail(int $status, string $message): never
+{
+    http_response_code($status);
     header('Content-Type: application/json; charset=utf-8');
-    echo json_encode([
-        'success' => false,
-        'message' => $inUse
-            ? 'İşlem yapılamadı: bu kayıt başka kayıtlarla ilişkili ya da aynısı zaten var.'
-            : $e->getMessage(),
-    ], JSON_UNESCAPED_UNICODE);
+    echo json_encode(['success' => false, 'message' => $message], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+set_exception_handler(function (\Throwable $e) {
+    // 23000: yabancı anahtar / benzersizlik ihlali
+    if ($e instanceof \PDOException && $e->getCode() === '23000') {
+        fail(409, 'İşlem yapılamadı: bu kayıt başka kayıtlarla ilişkili ya da aynısı zaten var.');
+    }
+    error_log((string)$e); // ayrıntı yalnızca sunucu günlüğüne
+    fail(500, $e instanceof \PDOException
+        ? 'Veritabanı hatası. MySQL çalışıyor mu, port doğru mu, "php bin/setup-db.php" çalıştırıldı mı?'
+        : 'Sunucuda beklenmeyen bir hata oluştu.');
 });
 
-// ─── DI (manuel, basit) ───────────────────────────────────────────────────────
+// ─── Oturum, yetki, CSRF ──────────────────────────────────────────────────────
+session_start(['cookie_httponly' => true, 'cookie_samesite' => 'Strict', 'use_strict_mode' => true]);
+$_SESSION['csrf'] ??= bin2hex(random_bytes(32));
+
+$public = in_array($uri, ['/api/auth/me', '/api/auth/login', '/api/auth/register'], true);
+$user   = $_SESSION['user'] ?? null;
+
+if ($method !== 'GET' && !hash_equals($_SESSION['csrf'], $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '')) {
+    fail(403, 'Güvenlik anahtarı geçersiz. Sayfayı yenileyip tekrar deneyin.');
+}
+if (!$public && !$user) {
+    fail(401, 'Önce giriş yapmalısınız.');
+}
+// Değiştiren her işlem yönetici ister
+if (!$public && $method !== 'GET' && $uri !== '/api/auth/logout' && $user['role'] !== 'admin') {
+    fail(403, 'Bu işlem için yönetici yetkisi gerekiyor.');
+}
+if ($method === 'GET') {
+    session_write_close();
+}
+
+// ─── Bağımlılıklar ────────────────────────────────────────────────────────────
 $teacherRepo  = new TeacherRepository();
 $roomRepo     = new RoomRepository();
 $groupRepo    = new StudentGroupRepository();
 $courseRepo   = new CourseRepository();
 $availRepo    = new AvailabilityRepository();
 $scheduleRepo = new ScheduleRepository();
+$pdo          = Database::connection(); // kullanıcılar ve raporlar yalnızca MySQL'de
 
 $conflictChecker = new ConflictCheckerService($courseRepo, $roomRepo, $availRepo, $scheduleRepo);
-$scheduler       = new SchedulerService($courseRepo, $roomRepo, $availRepo, $scheduleRepo, $conflictChecker);
+$scheduler       = new SchedulerService($courseRepo, $roomRepo, $availRepo, $scheduleRepo, $teacherRepo);
 $viewService     = new ScheduleViewService($scheduleRepo, $courseRepo, $teacherRepo, $roomRepo, $groupRepo);
+$courseService   = new CourseService($courseRepo, $teacherRepo, $groupRepo);
+$importPdo       = AppConfig::env('STORAGE', 'mysql') === 'json' ? null : $pdo;
 
-$teacherCtrl  = new TeacherController(new TeacherService($teacherRepo));
-$courseCtrl   = new CourseController(new CourseService($courseRepo, $teacherRepo, $groupRepo));
-$scheduleCtrl = new ScheduleController($scheduler, $viewService, $conflictChecker, $courseRepo, $scheduleRepo);
-$roomCtrl     = new RoomController($roomRepo);
-$groupCtrl    = new StudentGroupController($groupRepo);
+$auth     = new AuthController(new AuthService(new UserRepository($pdo)));
+$teachers = new TeacherController(new TeacherService($teacherRepo));
+$courses  = new CourseController($courseService);
+$rooms    = new RoomController($roomRepo, new RoomService($roomRepo));
+$groups   = new StudentGroupController($groupRepo, new StudentGroupService($groupRepo));
+$schedule = new ScheduleController($scheduler, $viewService, $conflictChecker, $courseRepo, $scheduleRepo, $roomRepo);
+$avail    = new AvailabilityController($availRepo, $teacherRepo);
+$report   = new ReportController(new ReportRepository($pdo), $scheduleRepo);
+$import   = new ImportController(new CourseImportService($courseService, $teacherRepo, $groupRepo, $importPdo));
 
-// ─── Routing ──────────────────────────────────────────────────────────────────
-$uri    = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
-$uri    = rtrim($uri, '/');
-$method = $_SERVER['REQUEST_METHOD'];
-
+// ─── Rotalar ──────────────────────────────────────────────────────────────────
 $routes = [
-    // Teachers
-    ['GET',    '#^/api/teachers$#',           fn() => $teacherCtrl->index()],
-    ['GET',    '#^/api/teachers/(\d+)$#',     fn($id) => $teacherCtrl->show((int)$id)],
-    ['POST',   '#^/api/teachers$#',           fn() => $teacherCtrl->store()],
-    ['PUT',    '#^/api/teachers/(\d+)$#',     fn($id) => $teacherCtrl->update((int)$id)],
-    ['DELETE', '#^/api/teachers/(\d+)$#',     fn($id) => $teacherCtrl->destroy((int)$id)],
+    ['GET',  '/api/auth/me',       $auth->me(...)],
+    ['POST', '/api/auth/login',    $auth->login(...)],
+    ['POST', '/api/auth/register', $auth->register(...)],
+    ['POST', '/api/auth/logout',   $auth->logout(...)],
 
-    // Courses
-    ['GET',    '#^/api/courses$#',            fn() => $courseCtrl->index()],
-    ['GET',    '#^/api/courses/(\d+)$#',      fn($id) => $courseCtrl->show((int)$id)],
-    ['POST',   '#^/api/courses$#',            fn() => $courseCtrl->store()],
-    ['PUT',    '#^/api/courses/(\d+)$#',      fn($id) => $courseCtrl->update((int)$id)],
-    ['DELETE', '#^/api/courses/(\d+)$#',      fn($id) => $courseCtrl->destroy((int)$id)],
+    ['GET',  '/api/schedule',            $schedule->index(...)],
+    ['POST', '/api/schedule/generate',   $schedule->generate(...)],
+    ['GET',  '/api/schedule/conflicts',  $schedule->conflicts(...)],
+    ['POST', '/api/schedule/check',      $schedule->check(...)],
+    ['GET',  '/api/schedule/view',       $schedule->view(...)],
+    ['PUT',  '/api/schedule/entry/{id}', $schedule->updateEntry(...)],
 
-    // Rooms
-    ['GET',    '#^/api/rooms$#',              fn() => $roomCtrl->index()],
-    ['GET',    '#^/api/rooms/(\d+)$#',        fn($id) => $roomCtrl->show((int)$id)],
-    ['POST',   '#^/api/rooms$#',              fn() => $roomCtrl->store()],
-    ['PUT',    '#^/api/rooms/(\d+)$#',        fn($id) => $roomCtrl->update((int)$id)],
-    ['DELETE', '#^/api/rooms/(\d+)$#',        fn($id) => $roomCtrl->destroy((int)$id)],
-
-    // Student Groups
-    ['GET',    '#^/api/groups$#',             fn() => $groupCtrl->index()],
-    ['GET',    '#^/api/groups/(\d+)$#',       fn($id) => $groupCtrl->show((int)$id)],
-    ['POST',   '#^/api/groups$#',             fn() => $groupCtrl->store()],
-    ['PUT',    '#^/api/groups/(\d+)$#',       fn($id) => $groupCtrl->update((int)$id)],
-    ['DELETE', '#^/api/groups/(\d+)$#',       fn($id) => $groupCtrl->destroy((int)$id)],
-
-    // Schedule
-    ['GET',    '#^/api/schedule$#',                fn() => $scheduleCtrl->index()],
-    ['POST',   '#^/api/schedule/generate$#',       fn() => $scheduleCtrl->generate()],
-    ['GET',    '#^/api/schedule/conflicts$#',      fn() => $scheduleCtrl->conflicts()],
-    ['POST',   '#^/api/schedule/check$#',          fn() => $scheduleCtrl->check()],
-    ['GET',    '#^/api/schedule/view$#',           fn() => $scheduleCtrl->view()],
-    ['PUT',    '#^/api/schedule/entry/(\d+)$#',    fn($id) => $scheduleCtrl->updateEntry((int)$id)],
-
-    // Ana sayfa → UI
-    ['GET',    '#^/?$#',                      function() {
-        include __DIR__ . '/index.html';
-    }],
+    ['GET',  '/api/teachers/{id}/availability', $avail->show(...)],
+    ['PUT',  '/api/teachers/{id}/availability', $avail->update(...)],
+    ['POST', '/api/courses/import',             $import->courses(...)],
+    ['GET',  '/api/reports',                    $report->index(...)],
 ];
+foreach (['teachers' => $teachers, 'courses' => $courses, 'rooms' => $rooms, 'groups' => $groups] as $name => $ctrl) {
+    array_push(
+        $routes,
+        ['GET',    "/api/{$name}",      $ctrl->index(...)],
+        ['GET',    "/api/{$name}/{id}", $ctrl->show(...)],
+        ['POST',   "/api/{$name}",      $ctrl->store(...)],
+        ['PUT',    "/api/{$name}/{id}", $ctrl->update(...)],
+        ['DELETE', "/api/{$name}/{id}", $ctrl->destroy(...)],
+    );
+}
 
 foreach ($routes as [$routeMethod, $pattern, $handler]) {
-    if ($routeMethod !== $method && $routeMethod !== 'GET') continue;
-    if (($routeMethod !== $method)) continue;
-    if (preg_match($pattern, $uri, $matches)) {
-        array_shift($matches);
-        $handler(...$matches);
-        exit;
+    $regex = '#^' . str_replace('{id}', '(\d{1,9})', $pattern) . '$#';
+    if ($routeMethod === $method && preg_match($regex, $uri, $matches)) {
+        $handler(...array_map('intval', array_slice($matches, 1)));
+        return;
     }
 }
 
-http_response_code(404);
-echo json_encode(['success' => false, 'message' => 'Endpoint bulunamadı.'], JSON_UNESCAPED_UNICODE);
+fail(404, 'Endpoint bulunamadı.');

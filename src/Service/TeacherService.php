@@ -40,7 +40,7 @@ class TeacherService
         if (!$existing) {
             throw new \InvalidArgumentException("Hoca bulunamadı: #{$id}");
         }
-        $this->validate($data);
+        $this->validate($data, $id);
         $teacher = new Teacher(
             id:         $id,
             name:       trim($data['name']),
@@ -55,16 +55,18 @@ class TeacherService
         return $this->repo->delete($id);
     }
 
-    private function validate(array $data): void
+    private function validate(array $data, int $id = 0): void
     {
-        if (empty($data['name'])) {
-            throw new \InvalidArgumentException('Hoca adı boş olamaz.');
-        }
-        if (empty($data['email']) || !filter_var($data['email'], FILTER_VALIDATE_EMAIL)) {
+        Validator::text($data, 'name', 'Hoca adı');
+        $email = Validator::text($data, 'email', 'E-posta', 150);
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
             throw new \InvalidArgumentException('Geçerli bir e-posta adresi giriniz.');
         }
-        if (empty($data['department'])) {
-            throw new \InvalidArgumentException('Bölüm adı boş olamaz.');
+        Validator::text($data, 'department', 'Bölüm adı');
+        foreach ($this->repo->findAll() as $other) {
+            if ($other->id !== $id && strcasecmp($other->email, $email) === 0) {
+                throw new \InvalidArgumentException('Bu e-posta adresi başka bir hocaya ait.');
+            }
         }
     }
 }
