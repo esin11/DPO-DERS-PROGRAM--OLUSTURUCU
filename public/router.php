@@ -46,7 +46,17 @@ if (PHP_SAPI === 'cli-server') {
 $uri    = rtrim($path, '/');
 $method = $_SERVER['REQUEST_METHOD'];
 
-require_once __DIR__ . '/../vendor/autoload.php';
+// Composer kuruluysa onun yükleyicisi, değilse aynı işi yapan küçük yükleyici.
+// Uygulamanın çalışmak için dış pakete ihtiyacı yoktur.
+if (is_file(__DIR__ . '/../vendor/autoload.php')) {
+    require_once __DIR__ . '/../vendor/autoload.php';
+} else {
+    spl_autoload_register(function (string $class): void {
+        if (str_starts_with($class, 'App\\')) {
+            require __DIR__ . '/../src/' . str_replace('\\', '/', substr($class, 4)) . '.php';
+        }
+    });
+}
 AppConfig::loadEnv();
 
 // Ana sayfa → UI

@@ -1,0 +1,16 @@
+﻿DERS PROGRAMI OLUŞTURUCU - KURULUM
+
+Gerekenler: WampServer (PHP 8.2+, MySQL veya MariaDB). Composer gerekmez.
+Veritabanı ayarı: 127.0.0.1:3306, kullanıcı root, şifre boş.
+
+1) Zip dosyasını bir klasöre çıkarın. WampServer'ı açın (simge yeşil olmalı).
+2) phpMyAdmin'i açın (root, şifre boş). Üstten "İçe aktar" sekmesine girin,
+   database/kurulum.sql dosyasını seçip çalıştırın.
+3) Proje klasöründe bir komut penceresi açıp (adres çubuğuna cmd yazın) şunu çalıştırın:
+      php -S localhost:8000 -t public public/router.php
+   "php tanınmıyor" derse tam yolu kullanın (sürüm numarası sizde farklı olabilir):
+      C:\wamp64\bin\php\php8.3.28\php.exe -S localhost:8000 -t public public/router.php
+4) Tarayıcıda http://localhost:8000 adresine girin.
+   Giriş bilgileri: TEKNIK_KILAVUZ.md > "Demo Hesapları".
+
+Not: Testler (composer test) için Composer gerekir; uygulamayı çalıştırmak için gerekmez.
